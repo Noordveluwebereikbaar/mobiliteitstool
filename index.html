@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="theme-color" content="#3D7A3A"/>
+  <title>Mobiliteitstool – Noord-Veluwe Bereikbaar</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f3;color:#1a1a1a;min-height:100vh}
+    #root{max-width:600px;margin:0 auto;padding:1.5rem 1rem 4rem}
+    select,input{width:100%;padding:9px 12px;border:1px solid #d1d0c9;border-radius:8px;font-size:15px;font-family:inherit;background:#fff;color:#1a1a1a;outline:none;appearance:auto}
+    select:focus,input:focus{border-color:#3D7A3A;box-shadow:0 0 0 3px rgba(61,122,58,0.12)}
+    button{font-family:inherit}
+    @media print{.no-print{display:none!important}body{background:#fff}#root{max-width:100%;padding:1rem}}
+    @media(max-width:400px){#root{padding:1rem 0.75rem 3rem}}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState}=React;
+const G="#3D7A3A",GL="#EAF3E9",GD="#2A5528",GEL="#F5C842",GELL="#FEF9E7",BL="#2E6DA4",BLL="#E8F1FA";
+const COVER="💡 Weetje: voor deze maatregel kan de COVER-subsidieregeling worden ingezet. Wij helpen je graag met de aanvraag.";
+const SFMRA="💡 Weetje: voor elektrisch rijden en laadinfrastructuur zijn de MIA/VAMIL-regelingen beschikbaar. Wij kijken samen met je welke het beste past.";
+const AANPAK="Om te zien welke oplossing het meeste potentieel heeft, hebben wij eerst inzicht nodig in de woon-werkreizen van jouw medewerkers. Dit brengen wij samen met je in kaart via een mobiliteitsscan. Daarna kijken wij gezamenlijk welke oplossingen realiseerbaar zijn voor jouw situatie.";
+
+function fmt(n){return Math.round(n).toLocaleString("nl-NL");}
+function nToFte(med){
+  if(med==="< 10") return 8;
+  if(med==="10–50") return 30;
+  if(med==="50–100") return 75;
+  if(med==="100–250") return 175;
+  if(med==="> 250") return 300;
+  return 50;
+}
+
+const BC={
+  "Deelfietsen als last-mile oplossing": n=>({
+    inv:`€${fmt(n*15)} – €${fmt(n*30)} per jaar`,
+    bes:`€${fmt(n*50)} – €${fmt(n*100)} per jaar bij 10–20% modal shift`,
+    tvt:`Lopende kosten vs. besparing: break-even binnen 3–6 maanden`,
+    subsidie:"COVER: tot 50% van abonnementskosten vergoed.",
+  }),
+  "Fietskluizen bij station of bushalte": ()=>({
+    inv:`€3.000 – €8.000 per kluis (eenmalig)`,
+    bes:`Indirect: hogere bereikbaarheid en breder wervingspotentieel`,
+    tvt:`Niet direct kwantificeerbaar — effect via lagere wervingskosten`,
+    subsidie:"COVER: tot 50% van aanschafkosten. Collectieve aanvraag verhoogt slagingskans.",
+  }),
+  "Collectieve pendeldienst": n=>({
+    inv:`€15.000 – €40.000 per jaar (deelbaar met andere werkgevers)`,
+    bes:`€${fmt(n*0.2*372)} – €${fmt(n*0.3*372)} per jaar bij 20–30% deelname`,
+    tvt: (()=>{const midden=(n*0.25*372);const kosten=27500;return midden>0?`~${Math.round(kosten/midden*12)} maanden`:"Afhankelijk van deelname";})(),
+    subsidie:"COVER-subsidieregeling van toepassing. Collectieve aanvraag aanbevolen.",
+  }),
+  "Collectief parkeerbeleid op het terrein": ()=>({
+    inv:`Minimaal — voornamelijk tijd voor overleg en coördinatie`,
+    bes:`€700 per vrijgekomen parkeerplaats per jaar`,
+    tvt:`Direct — geen substantiële investering vereist`,
+    subsidie:"Geen directe subsidie; draagt bij aan COVER-aanvraag voor aanvullende maatregelen.",
+  }),
+  "Fietsstimulering voor korte ritten": n=>({
+    inv:`€${fmt(n*10)} – €${fmt(n*25)} per jaar (fietsvergoeding €0,23/km)`,
+    bes:`€${fmt(n*0.1*372)} per jaar bij 10% modal shift`,
+    tvt: (()=>{const bes=n*0.1*372;const inv=n*17;return bes>0?`~${Math.round(inv/bes*12)} maanden`:"n.v.t.";})(),
+    subsidie:"COVER-subsidie mogelijk. Fiscaal voordeel via loonheffingskorting.",
+  }),
+  "Spreiden van werktijden": ()=>({
+    inv:`Geen directe kosten — HR-tijd voor beleidsaanpassing`,
+    bes:`Voorkomt extra parkeerinvesteringen (€5.000 – €30.000)`,
+    tvt:`Direct — geen investering, dus meteen break-even`,
+    subsidie:"Geen subsidie van toepassing.",
+  }),
+  "Deelfiets of OV-fiets bij station": n=>({
+    inv:`€${fmt(n*12)} – €${fmt(n*25)} per jaar`,
+    bes:`€${fmt(n*0.15*372)} per jaar bij 15% modal shift naar OV`,
+    tvt: (()=>{const bes=n*0.15*372;const inv=n*18;return bes>0?`~${Math.round(inv/bes*12)} maanden`:"n.v.t.";})(),
+    subsidie:"COVER: tot 50% van kosten vergoed.",
+  }),
+  "Lobby voor betere OV-lijn": ()=>({
+    inv:`Geen directe kosten — tijdsinvestering overleg gemeente & provincie`,
+    bes:`Structureel hogere bereikbaarheid op lange termijn`,
+    tvt:`2–5 jaar (afhankelijk van politiek en planproces)`,
+    subsidie:"Provincie Gelderland heeft programma's voor OV-verbetering op bedrijventerreinen.",
+  }),
+  "Mobiliteitsscan als nulmeting": n=>({
+    inv:`Gratis via Noord-Veluwe Bereikbaar`,
+    bes:`Gem. €${fmt(n*372)} per jaar aan reiskostenbesparing identificeerbaar`,
+    tvt:`Direct — gratis instrument, meteen break-even`,
+    subsidie:"Geen subsidie nodig — de scan is volledig kosteloos.",
+  }),
+  "Modal shift stimuleren": n=>({
+    inv:`€${fmt(n*20)} per jaar (campagnes + kleine incentives)`,
+    bes:`€${fmt(n*0.2*372)} per jaar bij 20% modal shift`,
+    tvt: (()=>{const bes=n*0.2*372;const inv=n*20;return bes>0?`~${Math.round(inv/bes*12)} maanden`:"n.v.t.";})(),
+    subsidie:"COVER van toepassing op concrete maatregelen die uit de modal shift volgen.",
+  }),
+  "Mobiliteitsindex invullen": ()=>({
+    inv:`Gratis en online beschikbaar`,
+    bes:`Direct inzicht in verbeterpotentieel t.o.v. andere werkgevers`,
+    tvt:`Direct — gratis instrument`,
+    subsidie:"Geen subsidie nodig.",
+  }),
+  "Mobiliteitsbudget in plaats van vaste vergoeding": n=>({
+    inv:`€5.000 – €15.000 eenmalig (HR-systeem, communicatie)`,
+    bes:`€${fmt(n*372*0.12)} – €${fmt(n*372*0.15)} per jaar (10–15% reductie)`,
+    tvt: (()=>{const bes=n*372*0.135;return bes>0?`~${Math.round(10000/bes*12)} maanden`:"n.v.t.";})(),
+    subsidie:"Geen directe subsidie. Fiscaal voordelig via werkkostenregeling (WKR).",
+  }),
+  "Fietsplan voor medewerkers": n=>({
+    inv:`€0 bij bruikleen. Bij fietsvergoeding: €${fmt(n*0.1*100)} – €${fmt(n*0.2*200)} per jaar`,
+    bes:`Fiscaal voordeel + minder reiskosten auto + lager verzuim`,
+    tvt:`< 1 jaar — fiscaal voordeel werkt direct`,
+    subsidie:"Fietsregeling via loonheffingskorting: belastingvrij tot €0,23/km of bruikleenfiets.",
+  }),
+  "Inzicht via mobiliteitsscan": n=>({
+    inv:`Gratis via Noord-Veluwe Bereikbaar`,
+    bes:`Gem. €${fmt(n*372)} per jaar aan reiskostenbesparing identificeerbaar`,
+    tvt:`Direct — gratis instrument`,
+    subsidie:"Geen subsidie nodig.",
+  }),
+  "Laadinfrastructuur op locatie": n=>({
+    inv:`€1.500 – €3.000 per laadpunt. Voor ~${Math.max(1,Math.round(n*(194/9248)))} punten: €${fmt(Math.max(1,Math.round(n*(194/9248)))*2250)} eenmalig`,
+    bes:`Aantrekkelijker werkgeverschap; exploitatiekosten deelbaar met andere werkgevers`,
+    tvt:`3–7 jaar (afhankelijk van bezettingsgraad en energietarieven)`,
+    subsidie:"MIA/VAMIL: willekeurige afschrijving + investeringsaftrek op duurzame bedrijfsmiddelen.",
+  }),
+  "EV-beleid in leasecontracten": ()=>({
+    inv:`Geen extra investering — EV's zijn fiscaal voordeliger`,
+    bes:`€2.400 belastingvoordeel per EV-leaseauto per jaar (bijtelling 16% vs. 22%)`,
+    tvt:`Direct — voordeel vanaf eerste leasemaand`,
+    subsidie:"MIA/VAMIL van toepassing. Lagere bijtelling EV via Belastingdienst.",
+  }),
+  "Lease-e-bike als alternatief": ()=>({
+    inv:`€100 – €200 per maand per e-bike via leaseconstructie`,
+    bes:`€3.000 – €8.000 per jaar per vervangen leaseauto`,
+    tvt:`2–6 maanden t.o.v. leaseauto-kosten`,
+    subsidie:"Fietsregeling loonheffing van toepassing. Lagere TCO dan leaseauto.",
+  }),
+  "Mobiliteitsbudget invoeren": n=>({
+    inv:`€5.000 – €15.000 eenmalig implementatie`,
+    bes:`€${fmt(n*372*0.12)} per jaar (10–15% reductie mobiliteitskosten)`,
+    tvt: (()=>{const bes=n*372*0.12;return bes>0?`~${Math.round(10000/bes*12)} maanden`:"n.v.t.";})(),
+    subsidie:"Fiscaal voordelig via WKR. Geen directe subsidie.",
+  }),
+  "Reiskostenbeleid actualiseren": ()=>({
+    inv:`€1.000 – €3.000 eenmalig (HR-tijd + juridisch advies)`,
+    bes:`Voorkomt onnodige vergoedingen bij hybride werkpatronen`,
+    tvt:`1–3 maanden — lage investering, directe kostenbesparing`,
+    subsidie:"Geen subsidie. Fiscale voordelen via WKR bij correct beleid.",
+  }),
+  "Thuiswerkvergoeding combineren": n=>({
+    inv:`€2 per thuiswerkdag per medewerker (fiscaal onbelast)`,
+    bes:`€${fmt(372*0.4)} per medewerker per jaar bij 2 dagen/week thuiswerk`,
+    tvt:`Direct — vergoeding en besparing lopen gelijk op`,
+    subsidie:"Geen directe subsidie. Fiscaal onbelaste thuiswerkvergoeding via Belastingdienst.",
+  }),
+  "Fiets naar het werk campagne": n=>({
+    inv:`Vrijwel gratis via Noord-Veluwe Bereikbaar`,
+    bes:`€${fmt(n*0.075*372)} per jaar minder reiskosten bij 5–10% meer fietsers`,
+    tvt:`Direct — minimale kosten, besparing vanaf eerste deelnemer`,
+    subsidie:"Geen subsidie nodig. Campagne wordt gefaciliteerd door Noord-Veluwe Bereikbaar.",
+  }),
+  "Faciliteiten voor fietsers": ()=>({
+    inv:`€5.000 – €20.000 eenmalig (douche, stalling, fietspomp)`,
+    bes:`Lager verzuim + hogere medewerkerstevredenheid (indirect)`,
+    tvt:`2–5 jaar (afhankelijk van verzuimreductie en instroom fietsers)`,
+    subsidie:"COVER-subsidie mogelijk als onderdeel van breder mobiliteitsplan.",
+  }),
+  "Collectieve energieopslag (batterij)": ()=>({
+    inv:`€100.000 – €500.000 eenmalig (te delen met meerdere bedrijven)`,
+    bes:`10–20% lagere energiekosten door piekafvlakking`,
+    tvt:`5–12 jaar (sterk afhankelijk van energieprijzen en gebruik)`,
+    subsidie:"SDE++ en Stimulering Duurzame Energieproductie mogelijk.",
+  }),
+  "Slim laden buiten piekuren": ()=>({
+    inv:`€500 – €1.500 per slimme lader (bovenop reguliere laadpuntkosten)`,
+    bes:`10–30% lagere energiekosten door piek/dal-tariefverschil`,
+    tvt:`1–2 jaar`,
+    subsidie:"MIA/VAMIL-regeling toepasbaar op slimme laadinfrastructuur.",
+  }),
+  "Lobby bij netbeheerder en gemeente": ()=>({
+    inv:`Geen directe kosten — tijdsinvestering overleg & afstemming`,
+    bes:`Lagere aansluitkosten + zekerheid van capaciteit voor groei op lange termijn`,
+    tvt:`Lange termijn — effect merkbaar na realisatie netverzwaring (2–5 jaar)`,
+    subsidie:"Provincie Gelderland heeft subsidies voor collectieve netverzwaring op bedrijventerreinen.",
+  }),
+};
+
+function BusinessCase({titel,n,kleur,bg}){
+  const fn=BC[titel];
+  if(!fn) return null;
+  const d=fn(n);
+  return(
+    <div style={{marginTop:10,borderRadius:8,overflow:"hidden",border:`1px solid ${kleur}25`}}>
+      <div style={{padding:"6px 10px",background:bg,borderBottom:`1px solid ${kleur}20`}}>
+        <span style={{fontSize:10,fontWeight:600,color:kleur,textTransform:"uppercase",letterSpacing:"0.05em"}}>📊 Business case</span>
+      </div>
+      {[
+        {icon:"💶",label:"Investering",val:d.inv},
+        {icon:"📈",label:"Besparing",val:d.bes},
+        {icon:"⏱️",label:"Terugverdientijd",val:d.tvt},
+        {icon:"🏷️",label:"Subsidie",val:d.subsidie},
+      ].map((r,i)=>(
+        <div key={r.label} style={{display:"flex",gap:10,padding:"7px 10px",background:i%2===0?"#fff":bg,borderBottom:i<2?`0.5px solid ${kleur}15`:"none",alignItems:"flex-start"}}>
+          <span style={{fontSize:13,flexShrink:0,marginTop:1}}>{r.icon}</span>
+          <div style={{flex:1}}>
+            <p style={{fontSize:10,fontWeight:600,color:kleur,margin:"0 0 1px",textTransform:"uppercase",letterSpacing:"0.04em"}}>{r.label}</p>
+            <p style={{fontSize:12,color:GD,margin:0,lineHeight:1.5}}>{r.val}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const PROBLEMEN=[
+  {id:"werving",label:"Moeite met werven van personeel of stagiaires zonder auto",icon:"👥"},
+  {id:"parkeer",label:"Parkeerdruk of tekort aan parkeerplekken",icon:"🅿️"},
+  {id:"ov",label:"Slechte bereikbaarheid via openbaar vervoer",icon:"🚌"},
+  {id:"co2rapport",label:"CO₂-rapportage of veranderende regelgeving",icon:"📋"},
+  {id:"kosten",label:"Hoge reiskostenvergoeding of mobiliteitskosten",icon:"💶"},
+  {id:"lease",label:"Wagenpark en leaseauto's verduurzamen",icon:"🔋"},
+  {id:"thuiswerken",label:"Mobiliteitsbeleid aanpassen aan thuiswerken en flexwerken",icon:"🏠"},
+  {id:"vitaliteit",label:"Vitaliteit en gezondheid van medewerkers bevorderen",icon:"🚴"},
+  {id:"netcongestie",label:"Netcongestie of tekort aan stroomcapaciteit op het terrein",icon:"⚡"},
+];
+
+const MK={
+  werving:{k:G,b:GL,intro:`Jouw locatie is moeilijk bereikbaar zonder auto — dat kost je sollicitanten. ${AANPAK}`,case:"Op H2O bedrijventerrein in Hattemerbroek steeg het OV-aandeel van 3% naar 24% dankzij deelfietsen en fietskluizen bij het station.",opl:[{icon:"🚲",titel:"Deelfietsen als last-mile oplossing",info:"Medewerkers fietsen de laatste kilometers van het station naar jouw locatie via een gedeeld systeem.",label:"Snel realiseerbaar",sub:COVER},{icon:"🔐",titel:"Fietskluizen bij station of bushalte",info:"Medewerkers stallen hun eigen fiets veilig bij het OV-knooppunt en reizen verder met het OV.",label:"Lage investering",sub:COVER},{icon:"🚌",titel:"Collectieve pendeldienst",info:"Een gezamenlijke pendelbus of bel-bus tussen station en bedrijventerrein, georganiseerd met meerdere werkgevers.",label:"Collectief",sub:COVER}]},
+  parkeer:{k:G,b:GL,intro:`Parkeerdruk zorgt voor dagelijkse irritatie en verlies van uitstraling. ${AANPAK}`,case:null,opl:[{icon:"🤝",titel:"Collectief parkeerbeleid op het terrein",info:"Samen met andere werkgevers afspraken maken over parkeergebruik, tijden en prioritering.",label:"Collectief",sub:null},{icon:"🚲",titel:"Fietsstimulering voor korte ritten",info:"Medewerkers die binnen 10–15 km wonen stimuleren om op de fiets te komen.",label:"Direct effect",sub:COVER},{icon:"📅",titel:"Spreiden van werktijden",info:"Door werktijden te spreiden vermindert de parkeerdruk tijdens piekuren zonder extra plekken.",label:"Kosteloos",sub:null}]},
+  ov:{k:BL,b:BLL,intro:`Een slechte OV-verbinding maakt jouw locatie onbereikbaar voor een groot deel van de arbeidsmarkt. ${AANPAK}`,case:null,opl:[{icon:"🚲",titel:"Deelfiets of OV-fiets bij station",info:"Overbrugt de afstand tussen station en jouw locatie snel en goedkoop.",label:"Snel realiseerbaar",sub:COVER},{icon:"🚌",titel:"Collectieve pendeldienst",info:"Een gedeelde pendel tussen OV-knooppunt en terrein, bij voorkeur met meerdere werkgevers.",label:"Collectief",sub:COVER},{icon:"🗺️",titel:"Lobby voor betere OV-lijn",info:"Samen met parkmanagement en gemeente pleiten voor uitbreiding van bestaande OV-lijnen.",label:"Lange termijn",sub:null}]},
+  co2rapport:{k:G,b:GL,intro:`Wil je grip krijgen op de CO₂-uitstoot van jouw mobiliteit? ${AANPAK} De rapportageplicht geldt voor werkgevers met 100+ medewerkers, maar inzicht is voor iedereen waardevol.`,case:null,opl:[{icon:"📊",titel:"Mobiliteitsscan als nulmeting",info:"Breng woon-werkbewegingen in kaart en bereken jouw huidige CO₂-uitstoot per modaliteit.",label:"Nuttig voor iedereen",sub:null},{icon:"🌱",titel:"Modal shift stimuleren",info:"Iedere medewerker die overstapt van auto naar fiets of OV verlaagt direct jouw CO₂-footprint.",label:"Direct effect",sub:COVER},{icon:"📋",titel:"Mobiliteitsindex invullen",info:"Kosteloos inzicht in hoe jouw mobiliteitsbeleid scoort ten opzichte van andere werkgevers.",label:"Gratis",sub:null}]},
+  kosten:{k:G,b:GL,intro:`Mobiliteitskosten zijn voor veel werkgevers een blinde vlek. ${AANPAK}`,case:null,opl:[{icon:"💡",titel:"Mobiliteitsbudget in plaats van vaste vergoeding",info:"Geef medewerkers een flexibel budget voor elk vervoermiddel — efficiënter dan een vaste kilometervergoeding.",label:"Populair",sub:null},{icon:"🚲",titel:"Fietsplan voor medewerkers",info:"Er zijn verschillende fietsregelingen mogelijk. Welke het beste bij jouw organisatie past, brengen wij graag samen met je in kaart.",label:"Fiscaal voordeel",sub:null},{icon:"📊",titel:"Inzicht via mobiliteitsscan",info:"Breng alle reiskosten per modaliteit in kaart en ontdek waar de grootste besparingen te behalen zijn.",label:"Nulmeting",sub:null}]},
+  lease:{k:BL,b:BLL,intro:`Verduurzaming van jouw wagenpark is zowel financieel als maatschappelijk slim. ${AANPAK}`,case:null,opl:[{icon:"🔌",titel:"Laadinfrastructuur op locatie",info:"Zorg voor voldoende laadpunten — bij voorkeur collectief georganiseerd met andere werkgevers.",label:"Randvoorwaarde",sub:SFMRA},{icon:"⚡",titel:"EV-beleid in leasecontracten",info:"Stuur bij nieuwe leasecontracten actief op elektrisch rijden via beleid en fiscale stimulansen.",label:"Fiscaal voordeel",sub:SFMRA},{icon:"🚲",titel:"Lease-e-bike als alternatief",info:"Voor medewerkers binnen 20–30 km biedt een lease-e-bike een duurzaam alternatief voor de leaseauto.",label:"Populair",sub:null}]},
+  thuiswerken:{k:BL,b:BLL,intro:`Hybride werken verandert het reispatroon van jouw medewerkers. ${AANPAK}`,case:null,opl:[{icon:"💡",titel:"Mobiliteitsbudget invoeren",info:"Een flexibel budget dat medewerkers zelf inzetten per reis — fiscaal aantrekkelijk en passend bij hybride werken.",label:"Flexibel",sub:null},{icon:"📋",titel:"Reiskostenbeleid actualiseren",info:"Verouderd beleid gebaseerd op dagelijks woon-werkverkeer past niet meer bij de hybride realiteit.",label:"Noodzakelijk",sub:null},{icon:"🏠",titel:"Thuiswerkvergoeding combineren",info:"Combineer een thuiswerkvergoeding met een lagere reiskostenvergoeding voor een eerlijk beleid.",label:"Kostenefficiënt",sub:null}]},
+  vitaliteit:{k:G,b:GL,intro:`Actief reizen verbetert de gezondheid van jouw medewerkers en vermindert verzuim. ${AANPAK}`,case:null,opl:[{icon:"🚲",titel:"Fietsplan voor medewerkers",info:"Welke fietsregeling het beste bij jouw organisatie past, brengen wij graag samen met je in kaart.",label:"Fiscaal voordeel",sub:COVER},{icon:"🏆",titel:"Fiets naar het werk campagne",info:"Doe mee aan regionale campagnes zoals de Bedrijvenchallenge en motiveer medewerkers.",label:"Gratis meedoen",sub:null},{icon:"🚿",titel:"Faciliteiten voor fietsers",info:"Kleed- en doucheruimte, overdekte stalling en fietspompen verlagen de drempel om met de fiets te komen.",label:"Randvoorwaarde",sub:null}]},
+  netcongestie:{k:BL,b:BLL,intro:`Netcongestie maakt het lastig om te verduurzamen en nieuwe stroomvraag aan te sluiten. ${AANPAK}`,case:null,opl:[{icon:"🔋",titel:"Collectieve energieopslag (batterij)",info:"Door samen met andere bedrijven op het terrein een gedeelde batterijopslag te realiseren, verminder je de piekbelasting op het net.",label:"Collectief",sub:null},{icon:"🔌",titel:"Slim laden buiten piekuren",info:"Elektrische voertuigen en apparatuur laden buiten de piekuren, zodat de beschikbare netcapaciteit optimaal wordt benut.",label:"Direct effect",sub:SFMRA},{icon:"🏛️",titel:"Lobby bij netbeheerder en gemeente",info:"Samen met andere bedrijven en parkmanagement pleiten voor netverzwaring of een collectieve aansluiting bij de netbeheerder.",label:"Lange termijn",sub:null}]},
+};
+
+const VR={
+  werving:[{id:"w1",v:"Hoeveel procent van jouw medewerkers reist met de auto naar het werk?",o:["< 50%","50–70%","70–85%","> 85%"]},{id:"w2",v:"Ervaar je concrete uitval van sollicitanten vanwege bereikbaarheid?",o:["Ja, regelmatig","Soms","Zelden","Weet ik niet"]},{id:"w3",v:"Is er een OV- of fietsroute beschikbaar naar jouw locatie?",o:["Ja, goed","Gedeeltelijk","Nauwelijks","Nee"]}],
+  parkeer:[{id:"p1",v:"Heb je dagelijks een tekort aan parkeerplekken?",o:["Ja, structureel","Soms tijdens piekuren","Zelden","Nee"]},{id:"p2",v:"Zijn er parkeerproblemen bij de in- of uitrit van het terrein?",o:["Ja, dagelijks","Regelmatig","Zelden","Nee"]},{id:"p3",v:"Overweeg je parkeerplekken te reduceren of anders in te richten?",o:["Ja, actief","Staat op de agenda","Nog niet","Nee"]}],
+  ov:[{id:"o1",v:"Hoe beoordeel je de huidige OV-verbinding naar jouw locatie?",o:["Goed","Matig","Slecht","Geen OV beschikbaar"]},{id:"o2",v:"Is er een fiets- of last-mile oplossing aanwezig?",o:["Ja","In ontwikkeling","Nee"]},{id:"o3",v:"Hoeveel medewerkers zouden OV kunnen gebruiken bij betere verbinding?",o:["Nauwelijks","5–10%","10–25%","> 25%"]}],
+  co2rapport:[{id:"c1",v:"Heb je 100+ medewerkers? (CO₂-rapportageplicht geldt vanaf deze grens)",o:["Ja, al mee bezig","Ja, maar nog niet begonnen","Nee, minder dan 100","Weet ik niet"]},{id:"c2",v:"Heb je inzicht in de huidige CO₂-uitstoot van jouw woon-werkverkeer?",o:["Ja, volledig","Gedeeltelijk","Nee"]},{id:"c3",v:"Heb je een duurzaamheidsdoelstelling voor mobiliteit vastgesteld?",o:["Ja, concreet","In voorbereiding","Nee"]}],
+  kosten:[{id:"k1",v:"Hoe hoog zijn jouw jaarlijkse reiskostenvergoedingen (schatting)?",o:["< €50.000","€50.000–€150.000","€150.000–€500.000","> €500.000"]},{id:"k2",v:"Heb je een actueel reiskostenbeleid of mobiliteitsbudget?",o:["Ja, up-to-date","Verouderd","Nee"]},{id:"k3",v:"Staat kostenbesparing op mobiliteit op jouw agenda voor 2025–2026?",o:["Ja, hoge prioriteit","Laag op de agenda","Nee"]}],
+  lease:[{id:"l1",v:"Hoe groot is jouw wagenpark (lease of eigendom)?",o:["Geen","1–10 auto's","10–50 auto's","> 50 auto's"]},{id:"l2",v:"Welk deel van jouw wagenpark is al elektrisch?",o:["0%","< 25%","25–50%","> 50%"]},{id:"l3",v:"Heb je voldoende laadinfrastructuur op jouw locatie?",o:["Ja, voldoende","Deels","Nee, maar in planning","Nee"]}],
+  thuiswerken:[{id:"t1",v:"Hoe vaak werken jouw medewerkers gemiddeld thuis?",o:["Nooit / zelden","1 dag/week","2–3 dagen/week","> 3 dagen/week"]},{id:"t2",v:"Is jouw reiskostenbeleid aangepast aan hybride werken?",o:["Ja","Gedeeltelijk","Nee"]},{id:"t3",v:"Overweeg je een mobiliteitsbudget?",o:["Ja, actief","Interessant, meer info gewenst","Nee"]}],
+  vitaliteit:[{id:"v1",v:"Stimuleer je actief reizen onder medewerkers?",o:["Ja, actief beleid","Beperkt","Nee"]},{id:"v2",v:"Heb je inzicht in verzuim gerelateerd aan leefstijl of beweging?",o:["Ja","Gedeeltelijk","Nee"]},{id:"v3",v:"Is er een fietsplan of fietsvergoeding aanwezig?",o:["Ja","In ontwikkeling","Nee"]}],
+  netcongestie:[{id:"n1",v:"Heeft jouw bedrijf te maken met een volle of beperkte netaansluiting?",o:["Ja, congestie is een concreet probleem","We verwachten dit binnenkort","Nee, maar we willen meer capaciteit","Weet ik niet"]},{id:"n2",v:"Overweeg je elektrische voertuigen of extra laadpalen te plaatsen?",o:["Ja, op korte termijn","Staat op de agenda","Nee","Weet ik niet"]},{id:"n3",v:"Werk je samen met andere bedrijven op het terrein aan energievraagstukken?",o:["Ja, actief","Beperkt","Nee","Nog niet, maar interesse"]}],
+};
+
+const HU={auto:50,ov:27,fiets:22},PO={auto:27,ov:22,fiets:51};
+const TOTAAL_FTE=9248;
+
+function kaarten(thema){
+  const n=100;
+  const co2=Math.round(n*(12130/TOTAAL_FTE)*0.39*10)/10;
+  const kosten=Math.round(n*372).toLocaleString("nl-NL");
+  const parkeer=Math.round(n*(4051/TOTAAL_FTE)*0.55);
+  const verzuim=Math.round(n*(3520/TOTAAL_FTE));
+  const laadpunten=Math.round(n*(194/TOTAAL_FTE));
+  const werkplek=Math.round(n*0.18);
+  const alle={
+    werving:    [{icon:"🌱",label:"CO₂-besparing",waarde:`${co2} ton`,sub:"per jaar"},{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken"},{icon:"💶",label:"Kostenbesparing",waarde:`€${kosten}`,sub:"per jaar"}],
+    parkeer:    [{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken (−55%)"},{icon:"🏢",label:"Minder werkplekbezetting",waarde:`~${werkplek}`,sub:"personen (−18%)"},{icon:"🌱",label:"CO₂-besparing",waarde:`${co2} ton`,sub:"per jaar"}],
+    ov:         [{icon:"🌱",label:"CO₂-besparing",waarde:`${co2} ton`,sub:"per jaar"},{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken"},{icon:"💶",label:"Kostenbesparing",waarde:`€${kosten}`,sub:"per jaar"}],
+    co2rapport: [{icon:"🌱",label:"CO₂-reductie",waarde:`${co2} ton`,sub:"per jaar (−39%)"},{icon:"💶",label:"Kostenbesparing",waarde:`€${kosten}`,sub:"per jaar"},{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken"}],
+    kosten:     [{icon:"💶",label:"Kostenbesparing reiskosten",waarde:`€${kosten}`,sub:"per jaar (−24%)"},{icon:"🏢",label:"Minder werkplekbezetting",waarde:`~${werkplek}`,sub:"personen (−18%)"},{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken"}],
+    lease:      [{icon:"🔌",label:"Laadpunten benodigd",waarde:`~${laadpunten}`,sub:"voor EV's"},{icon:"🌱",label:"CO₂-besparing",waarde:`${co2} ton`,sub:"per jaar"},{icon:"💶",label:"Kostenbesparing",waarde:`€${kosten}`,sub:"per jaar"}],
+    thuiswerken:[{icon:"🏢",label:"Minder werkplekbezetting",waarde:`~${werkplek}`,sub:"personen (−18%)"},{icon:"💶",label:"Kostenbesparing",waarde:`€${kosten}`,sub:"per jaar"},{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken"}],
+    vitaliteit: [{icon:"🏃",label:"Minder verzuimdagen",waarde:`~${verzuim}`,sub:"dagen per jaar"},{icon:"🌱",label:"CO₂-besparing",waarde:`${co2} ton`,sub:"per jaar"},{icon:"💶",label:"Kostenbesparing",waarde:`€${kosten}`,sub:"per jaar"}],
+    netcongestie:[{icon:"🔌",label:"Laadpunten benodigd",waarde:`~${laadpunten}`,sub:"voor EV's"},{icon:"🌱",label:"CO₂-besparing",waarde:`${co2} ton`,sub:"per jaar"},{icon:"🅿️",label:"Minder parkeerplekken",waarde:`~${parkeer}`,sub:"plekken"}],
+  };
+  return alle[thema]||alle.werving;
+}
+
+function Bar({label,pct,color,dark}){
+  return(
+    <div style={{marginBottom:8}}>
+      <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:dark||"#666",marginBottom:3}}>
+        <span>{label}</span><span style={{fontWeight:500}}>{pct}%</span>
+      </div>
+      <div style={{height:6,borderRadius:4,background:"rgba(0,0,0,0.08)",overflow:"hidden"}}>
+        <div style={{height:"100%",borderRadius:4,width:`${pct}%`,background:color,transition:"width 0.9s ease"}}/>
+      </div>
+    </div>
+  );
+}
+
+function Logo(){
+  return(
+    <div style={{display:"flex",alignItems:"center",gap:10}}>
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+        <circle cx="18" cy="30" r="4" fill={GEL}/><circle cx="8" cy="20" r="3" fill={G}/><circle cx="18" cy="16" r="3" fill={BL}/>
+        <circle cx="28" cy="20" r="3" fill={G}/><circle cx="12" cy="10" r="3" fill={G}/><circle cx="24" cy="10" r="3" fill={G}/><circle cx="18" cy="4" r="3" fill={G}/>
+        <line x1="18" y1="26" x2="18" y2="19" stroke={GD} strokeWidth="1.5"/><line x1="18" y1="19" x2="10" y2="23" stroke={GD} strokeWidth="1.5"/>
+        <line x1="18" y1="19" x2="26" y2="23" stroke={GD} strokeWidth="1.5"/><line x1="18" y1="19" x2="18" y2="13" stroke={GD} strokeWidth="1.5"/>
+        <line x1="18" y1="13" x2="13" y2="13" stroke={GD} strokeWidth="1.5"/><line x1="18" y1="13" x2="23" y2="13" stroke={GD} strokeWidth="1.5"/>
+        <line x1="18" y1="13" x2="18" y2="7" stroke={GD} strokeWidth="1.5"/>
+      </svg>
+      <div>
+        <p style={{fontSize:13,fontWeight:600,color:GD,margin:0,lineHeight:1.2}}>NOORD-VELUWE</p>
+        <p style={{fontSize:11,fontWeight:500,color:G,margin:0,letterSpacing:"0.08em"}}>BEREIKBAAR</p>
+      </div>
+    </div>
+  );
+}
+
+function MedPicker({med,setMed,kleur}){
+  const opties=["< 10","10–50","50–100","100–250","> 250"];
+  return(
+    <div style={{marginBottom:"1rem",background:"#fff",borderRadius:10,padding:"12px 14px",border:`1px solid ${kleur}33`}}>
+      <p style={{fontSize:12,fontWeight:600,color:kleur,margin:"0 0 8px",textTransform:"uppercase",letterSpacing:"0.04em"}}>
+        👥 Hoeveel medewerkers heeft jouw organisatie?
+      </p>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        {opties.map(o=>(
+          <button key={o} onClick={()=>setMed(o===med?"":o)}
+            style={{padding:"6px 12px",borderRadius:20,fontSize:12,fontWeight:500,cursor:"pointer",border:`1.5px solid ${med===o?kleur:"#d1d0c9"}`,background:med===o?kleur:"#fff",color:med===o?"#fff":"#555",transition:"all 0.15s"}}>
+            {o}
+          </button>
+        ))}
+      </div>
+      {med&&<p style={{fontSize:11,color:kleur,margin:"6px 0 0"}}>✓ Business cases berekend op basis van <strong>{med} medewerkers</strong></p>}
+      {!med&&<p style={{fontSize:11,color:"#999",margin:"6px 0 0",fontStyle:"italic"}}>Kies een categorie voor berekeningen op maat — anders rekenen wij met 50 medewerkers.</p>}
+    </div>
+  );
+}
+
+function Uitdraai({naam,bedrijf,med,gekozen,ant,onClose}){
+  const n=nToFte(med);
+  const prob=PROBLEMEN.find(p=>p.id===gekozen);
+  const menu=MK[gekozen];
+  const vragen=VR[gekozen];
+  const inzichten=kaarten(gekozen);
+  const datum=new Date().toLocaleDateString("nl-NL",{day:"numeric",month:"long",year:"numeric"});
+  return(
+    <div>
+      <style>{`@media print{.no-print{display:none!important}}`}</style>
+      <div className="no-print" style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"1rem"}}>
+        <button onClick={onClose} style={{fontSize:12,color:G,background:"none",border:"none",cursor:"pointer",padding:0}}>← Terug</button>
+        <button onClick={()=>window.print()} style={{fontSize:13,fontWeight:500,padding:"7px 16px",borderRadius:8,cursor:"pointer",background:G,color:"#fff",border:"none"}}>Opslaan / printen</button>
+      </div>
+      <div style={{borderBottom:`3px solid ${G}`,paddingBottom:"1rem",marginBottom:"1.25rem",display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+        <Logo/>
+        <div style={{textAlign:"right"}}>
+          <p style={{fontSize:14,fontWeight:500,color:GD,margin:0}}>{bedrijf}</p>
+          <p style={{fontSize:12,color:"#666",margin:"2px 0 0"}}>{naam} · {datum}</p>
+        </div>
+      </div>
+      <div style={{background:GL,borderRadius:8,padding:"11px 14px",marginBottom:"1.25rem",display:"flex",gap:10,alignItems:"center",border:`1px solid ${G}33`}}>
+        <span style={{fontSize:20}}>{prob?.icon}</span>
+        <div>
+          <p style={{fontSize:11,fontWeight:500,color:G,margin:"0 0 2px",textTransform:"uppercase"}}>Aangekaarte behoefte</p>
+          <p style={{fontSize:13,color:GD,margin:0}}>{prob?.label}</p>
+        </div>
+      </div>
+      <p style={{fontSize:13,fontWeight:500,color:GD,margin:"0 0 8px"}}>Mogelijke oplossingen & business cases{med?` — ${med} medewerkers`:""}</p>
+      {menu.opl.map((o,i)=>{
+        const fn=BC[o.titel];const d=fn?fn(n):null;
+        return(
+          <div key={i} style={{paddingBottom:12,marginBottom:12,borderBottom:"0.5px solid #e0dfd8"}}>
+            <div style={{display:"flex",gap:10,alignItems:"flex-start"}}>
+              <span style={{fontSize:18,flexShrink:0}}>{o.icon}</span>
+              <div style={{flex:1}}>
+                <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:3}}>
+                  <span style={{fontSize:13,fontWeight:500,color:GD}}>{o.titel}</span>
+                  <span style={{fontSize:10,fontWeight:500,color:menu.k,background:menu.b,borderRadius:4,padding:"1px 6px"}}>{o.label}</span>
+                </div>
+                <p style={{fontSize:12,color:"#666",margin:0,lineHeight:1.5}}>{o.info}</p>
+                {o.sub&&<div style={{marginTop:6,background:GELL,borderLeft:`3px solid ${GEL}`,borderRadius:"0 6px 6px 0",padding:"5px 9px",fontSize:11,color:"#7a5c00",lineHeight:1.5}}>{o.sub}</div>}
+                {d&&(
+                  <div style={{marginTop:8,borderRadius:8,overflow:"hidden",border:`1px solid ${menu.k}25`}}>
+                    <div style={{padding:"5px 10px",background:menu.b,borderBottom:`1px solid ${menu.k}20`}}>
+                      <span style={{fontSize:10,fontWeight:600,color:menu.k,textTransform:"uppercase",letterSpacing:"0.05em"}}>📊 Business case</span>
+                    </div>
+                    {[{icon:"💶",label:"Investering",val:d.inv},{icon:"📈",label:"Besparing",val:d.bes},{icon:"🏷️",label:"Subsidie",val:d.subsidie}].map((r,j)=>(
+                      <div key={r.label} style={{display:"flex",gap:8,padding:"6px 10px",background:j%2===0?"#fff":menu.b,borderBottom:j<2?`0.5px solid ${menu.k}15`:"none",alignItems:"flex-start"}}>
+                        <span style={{fontSize:12,flexShrink:0}}>{r.icon}</span>
+                        <span style={{fontSize:10,fontWeight:600,color:menu.k,minWidth:80}}>{r.label}</span>
+                        <span style={{fontSize:11,color:GD,lineHeight:1.4}}>{r.val}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <p style={{fontSize:13,fontWeight:500,color:GD,margin:"1.25rem 0 8px"}}>Regionaal inzicht & potentieel (per 100 medewerkers)</p>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:"1rem"}}>
+        {[{label:"Huidige situatie",data:HU,muted:true},{label:"Potentieel",data:PO,muted:false}].map(({label,data,muted})=>(
+          <div key={label} style={{background:muted?"#f5f5f3":GL,borderRadius:8,padding:"10px 12px",border:muted?"1px solid #e0dfd8":`1.5px solid ${G}44`}}>
+            <p style={{fontSize:11,fontWeight:500,color:muted?"#666":G,margin:"0 0 8px",textTransform:"uppercase"}}>{label}</p>
+            <Bar label="Auto" pct={data.auto} color={muted?"#B4B2A9":G} dark={muted?"#666":GD}/>
+            <Bar label="OV" pct={data.ov} color={muted?"#B4B2A9":G} dark={muted?"#666":GD}/>
+            <Bar label="Fiets/actief" pct={data.fiets} color={muted?"#B4B2A9":G} dark={muted?"#666":GD}/>
+          </div>
+        ))}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:"1rem"}}>
+        {inzichten.map(k=>(
+          <div key={k.label} style={{background:GL,border:`1px solid ${G}33`,borderRadius:8,padding:"12px 8px",textAlign:"center"}}>
+            <div style={{fontSize:22,marginBottom:4}}>{k.icon}</div>
+            <p style={{fontSize:17,fontWeight:500,color:G,margin:"0 0 2px"}}>{k.waarde}</p>
+            <p style={{fontSize:10,color:G,margin:"0 0 3px"}}>{k.sub}</p>
+            <p style={{fontSize:10,fontWeight:500,color:GD,margin:0,lineHeight:1.3}}>{k.label}</p>
+          </div>
+        ))}
+      </div>
+      <p style={{fontSize:13,fontWeight:500,color:GD,margin:"0 0 8px"}}>Jouw antwoorden</p>
+      {vragen.map((vr,i)=>(
+        <div key={vr.id} style={{marginBottom:10,paddingBottom:10,borderBottom:"0.5px solid #e0dfd8"}}>
+          <p style={{fontSize:12,color:"#666",margin:"0 0 3px"}}>{i+1}. {vr.v}</p>
+          <p style={{fontSize:13,fontWeight:500,color:GD,margin:0}}>{ant[vr.id]||"—"}</p>
+        </div>
+      ))}
+      <div style={{marginTop:"1.25rem",background:GL,borderRadius:8,padding:"12px 14px",fontSize:13,color:GD,lineHeight:1.8,border:`1px solid ${G}33`}}>
+        <p style={{fontWeight:500,margin:"0 0 4px"}}>Contact Noord-Veluwe Bereikbaar</p>
+        <div>📧 mobiliteitsmakelaar@noordveluwebereikbaar.nl</div>
+        <div>📞 Peter Rossewij — 06 1864 4820</div>
+        <div>📞 Tim Kooistra — 06 1422 7559</div>
+        <div>🌐 <a href="https://www.noordveluwebereikbaar.nl" style={{color:G}}>noordveluwebereikbaar.nl</a></div>
+      </div>
+    </div>
+  );
+}
+
+function App(){
+  const [stap,setStap]=useState(1);
+  const [gekozen,setGekozen]=useState(null);
+  const [ant,setAnt]=useState({});
+  const [naam,setNaam]=useState("");
+  const [bedrijf,setBedrijf]=useState("");
+  const [med,setMed]=useState("");
+  const [uitdraai,setUitdraai]=useState(false);
+
+  const menu=gekozen?MK[gekozen]:null;
+  const vragen=gekozen?VR[gekozen]:[];
+  const ok=vragen.every(v=>ant[v.id]);
+  const kleur=menu?menu.k:G;
+  const bg=menu?menu.b:GL;
+  const inzichtKaarten=kaarten(gekozen?gekozen:"werving");
+  const n=nToFte(med);
+
+  function setA(id,val){setAnt(pr=>({...pr,[id]:val}));}
+
+  async function verstuur(){
+    const prob=PROBLEMEN.find(pr=>pr.id===gekozen)?.label||"";
+    const datum=new Date().toLocaleDateString("nl-NL",{day:"numeric",month:"long",year:"numeric"});
+    const vt=vragen.map((vr,i)=>`${i+1}. ${vr.v}: ${ant[vr.id]||"—"}`).join("\n");
+    const ot=(menu?.opl||[]).map(o=>`• ${o.titel} [${o.label}]: ${o.info}`).join("\n");
+    const fd=new FormData();
+    fd.append("naam",naam);fd.append("bedrijf",bedrijf);fd.append("medewerkers",med||"Niet opgegeven");
+    fd.append("datum",datum);fd.append("behoefte",prob);
+    fd.append("oplossingen",ot);fd.append("antwoorden",vt);
+    try{
+      const res=await fetch("https://formspree.io/f/xqegbezr",{method:"POST",body:fd,headers:{"Accept":"application/json"}});
+      if(res.ok)setStap(5);
+      else alert("Er ging iets mis. Neem contact op via mobiliteitsmakelaar@noordveluwebereikbaar.nl");
+    }catch{alert("Geen verbinding. Neem contact op via mobiliteitsmakelaar@noordveluwebereikbaar.nl");}
+  }
+
+  if(uitdraai) return <Uitdraai naam={naam} bedrijf={bedrijf} med={med} gekozen={gekozen} ant={ant} onClose={()=>setUitdraai(false)}/>;
+
+  return(
+    <div>
+      <div style={{display:"flex",alignItems:"center",marginBottom:"1.5rem",paddingBottom:"1rem",borderBottom:`2px solid ${G}`}}>
+        <Logo/>
+      </div>
+
+      {stap===1&&(
+        <div style={{marginBottom:"1.5rem"}}>
+          <p style={{fontSize:15,fontWeight:500,color:GD,margin:"0 0 4px"}}>Zo helpen wij je</p>
+          <p style={{fontSize:13,color:"#666",margin:"0 0 1rem",lineHeight:1.6}}>Van behoefte naar concrete actie: wij begeleiden je bij elke stap.</p>
+          <div style={{borderRadius:10,overflow:"hidden",border:`1px solid ${G}33`}}>
+            {[
+              {nr:"1",icon:"💬",titel:"Behoeften ophalen",info:"Wij luisteren naar jouw mobiliteitsvraagstuk en brengen jouw situatie in kaart."},
+              {nr:"2",icon:"🔍",titel:"Inzicht via mobiliteitsscan",info:"Met een mobiliteitsscan krijgen wij werkelijk inzicht in de mobiliteitsbehoeften van jouw bedrijf — van de woon-werkreizen van jouw medewerkers tot de kansen voor duurzame en betaalbare alternatieven."},
+              {nr:"3",icon:"💡",titel:"Inzichten & oplossingen bespreken",info:"Samen met andere bedrijven op het bedrijventerrein bespreken wij de resultaten en verkennen wij welke oplossingen realiseerbaar zijn."},
+              {nr:"4",icon:"🚀",titel:"Concrete actie",info:"Wij helpen je bij de uitvoering — inclusief het indienen van subsidieaanvragen zoals de COVER-regeling of MIA/VAMIL."},
+            ].map((s,i)=>(
+              <div key={s.nr} style={{display:"flex",gap:12,padding:"12px 14px",background:i%2===0?"#fff":GL,borderBottom:i<3?`0.5px solid ${G}22`:"none",alignItems:"flex-start"}}>
+                <div style={{width:28,height:28,borderRadius:"50%",background:G,color:"#fff",fontSize:12,fontWeight:500,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}>{s.nr}</div>
+                <div>
+                  <div style={{display:"flex",alignItems:"center",gap:7,marginBottom:2}}>
+                    <span style={{fontSize:14}}>{s.icon}</span>
+                    <span style={{fontSize:13,fontWeight:500,color:GD}}>{s.titel}</span>
+                  </div>
+                  <p style={{fontSize:12,color:"#666",margin:0,lineHeight:1.5}}>{s.info}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{marginTop:10,background:GL,borderLeft:`4px solid ${G}`,borderRadius:"0 10px 10px 0",padding:"12px 14px",border:`1px solid ${G}33`}}>
+            <p style={{fontSize:11,fontWeight:500,color:G,textTransform:"uppercase",letterSpacing:"0.05em",margin:"0 0 6px"}}>📍 Voorbeeldcase — H2O bedrijventerrein, Hattemerbroek</p>
+            <p style={{fontSize:12,color:GD,margin:0,lineHeight:1.6}}>Werkgevers op bedrijventerrein H2O hadden moeite met het aantrekken van personeel en stagiaires die afhankelijk zijn van het openbaar vervoer — de locatie was simpelweg te slecht bereikbaar. Na het uitvoeren van een mobiliteitsscan werd duidelijk dat deelfietsen als last-mile oplossing het verschil konden maken. Door medewerkers en sollicitanten de mogelijkheid te geven om de laatste kilometers van het station naar het terrein te overbruggen per deelfiets, steeg het aandeel OV-reizigers van 3% naar 24% — en werd het terrein bereikbaar voor een veel grotere groep.</p>
+          </div>
+          <div style={{marginTop:10,background:GELL,borderLeft:`3px solid ${GEL}`,borderRadius:"0 8px 8px 0",padding:"8px 12px",fontSize:12,color:"#7a5c00",lineHeight:1.5}}>
+            Wij begeleiden je bij al deze stappen — <strong>kosteloos en vrijblijvend</strong>.
+          </div>
+          <div style={{margin:"1.25rem 0 0.5rem",height:"0.5px",background:`${G}33`}}/>
+          <p style={{fontSize:14,fontWeight:500,color:GD,margin:"1rem 0 0"}}>Beginnen? Geef aan welke behoefte bij je speelt:</p>
+        </div>
+      )}
+
+      <div style={{display:"flex",gap:5,marginBottom:"1.5rem"}}>
+        {[1,2,3,4].map(sn=>(
+          <div key={sn} style={{flex:1,height:4,borderRadius:2,background:stap>=sn?kleur:"#e0dfd8",transition:"background 0.3s"}}/>
+        ))}
+      </div>
+
+      {stap===1&&(
+        <div>
+          <p style={{fontSize:11,fontWeight:500,color:G,textTransform:"uppercase",letterSpacing:"0.05em",margin:"0 0 4px"}}>Stap 1 van 4</p>
+          <p style={{fontSize:18,fontWeight:500,color:GD,margin:"0 0 4px"}}>Welke behoefte of uitdaging ervaar je op dit moment?</p>
+          <p style={{fontSize:13,color:"#666",margin:"0 0 1.25rem",lineHeight:1.6}}>Kies het thema dat het meest bij jouw situatie past — wij laten je direct zien wat er mogelijk is.</p>
+          <div style={{display:"flex",flexDirection:"column",gap:7}}>
+            {PROBLEMEN.map(pr=>(
+              <div key={pr.id} onClick={()=>setGekozen(pr.id)} style={{display:"flex",alignItems:"center",gap:12,padding:"11px 14px",borderRadius:10,cursor:"pointer",border:gekozen===pr.id?`2px solid ${G}`:"1px solid #e0dfd8",background:gekozen===pr.id?GL:"#fff",transition:"all 0.15s"}}>
+                <span style={{fontSize:18}}>{pr.icon}</span>
+                <span style={{fontSize:13,color:gekozen===pr.id?GD:"#1a1a1a",lineHeight:1.4}}>{pr.label}</span>
+                {gekozen===pr.id&&<span style={{marginLeft:"auto",color:G,fontSize:14}}>✓</span>}
+              </div>
+            ))}
+          </div>
+
+          {gekozen&&menu&&(
+            <div style={{marginTop:"1.25rem",borderRadius:12,overflow:"hidden",border:`1.5px solid ${kleur}44`}}>
+              <div style={{background:kleur,padding:"14px 16px"}}>
+                <p style={{fontSize:13,fontWeight:500,color:"#fff",margin:"0 0 4px"}}>Dit kun je doen</p>
+                <p style={{fontSize:12,color:"#ffffffcc",margin:0,lineHeight:1.5}}>{menu.intro}</p>
+              </div>
+
+              {/* ── Medewerkers picker direct in het oplossingsblok ── */}
+              <div style={{padding:"12px 16px",background:"#fafaf8",borderBottom:"0.5px solid #e0dfd8"}}>
+                <p style={{fontSize:12,fontWeight:600,color:kleur,margin:"0 0 8px",textTransform:"uppercase",letterSpacing:"0.04em"}}>
+                  👥 Bereken op jouw organisatiegrootte
+                </p>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                  {["< 10","10–50","50–100","100–250","> 250"].map(o=>(
+                    <button key={o} onClick={()=>setMed(o===med?"":o)}
+                      style={{padding:"5px 11px",borderRadius:20,fontSize:12,fontWeight:500,cursor:"pointer",border:`1.5px solid ${med===o?kleur:"#d1d0c9"}`,background:med===o?kleur:"#fff",color:med===o?"#fff":"#555",transition:"all 0.15s"}}>
+                      {o}
+                    </button>
+                  ))}
+                </div>
+                <p style={{fontSize:11,margin:"6px 0 0",color:med?kleur:"#999",fontStyle:med?"normal":"italic"}}>
+                  {med?`✓ Business cases berekend voor ${med} medewerkers`:"Kies een categorie — anders rekenen wij met 50 medewerkers (standaard)."}
+                </p>
+              </div>
+
+              {menu.opl.map((o,i)=>(
+                <div key={i} style={{padding:"12px 16px",borderBottom:i<menu.opl.length-1?"0.5px solid #e0dfd8":"none",background:"#fff"}}>
+                  <div style={{display:"flex",gap:12,alignItems:"flex-start"}}>
+                    <div style={{width:38,height:38,borderRadius:8,background:bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>{o.icon}</div>
+                    <div style={{flex:1}}>
+                      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:3,flexWrap:"wrap"}}>
+                        <span style={{fontSize:13,fontWeight:500,color:GD}}>{o.titel}</span>
+                        <span style={{fontSize:10,fontWeight:500,color:kleur,background:bg,borderRadius:4,padding:"2px 7px",border:`1px solid ${kleur}33`}}>{o.label}</span>
+                      </div>
+                      <p style={{fontSize:12,color:"#666",margin:0,lineHeight:1.5}}>{o.info}</p>
+                      {o.sub&&<div style={{marginTop:7,background:GELL,borderLeft:`3px solid ${GEL}`,borderRadius:"0 6px 6px 0",padding:"5px 9px",fontSize:11,color:"#7a5c00",lineHeight:1.5}}>{o.sub}</div>}
+                      <BusinessCase titel={o.titel} n={n} kleur={kleur} bg={bg}/>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {gekozen==="werving"&&menu.case&&(
+                <div style={{padding:"12px 16px",background:GL,borderTop:`0.5px solid ${G}33`}}>
+                  <p style={{fontSize:11,fontWeight:500,color:G,textTransform:"uppercase",letterSpacing:"0.04em",margin:"0 0 4px"}}>📍 Voorbeeldcase — H2O, Hattemerbroek</p>
+                  <p style={{fontSize:12,color:GD,margin:"0 0 8px",lineHeight:1.5}}>{menu.case}</p>
+                  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                    <div style={{background:G,color:"#fff",borderRadius:8,padding:"6px 12px",textAlign:"center"}}>
+                      <div style={{fontSize:18,fontWeight:500}}>3%</div><div style={{fontSize:10,opacity:0.85}}>OV voor</div>
+                    </div>
+                    <div style={{display:"flex",alignItems:"center",color:G,fontWeight:500,fontSize:18}}>→</div>
+                    <div style={{background:G,color:"#fff",borderRadius:8,padding:"6px 12px",textAlign:"center"}}>
+                      <div style={{fontSize:18,fontWeight:500}}>24%</div><div style={{fontSize:10,opacity:0.85}}>OV na scan</div>
+                    </div>
+                    <div style={{background:"#fff",border:`1px solid ${G}44`,borderRadius:8,padding:"6px 12px",display:"flex",alignItems:"center"}}>
+                      <span style={{fontSize:11,fontWeight:500,color:GD}}>+21 procentpunt<br/>meer bereikbaar</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div style={{padding:"12px 16px",background:"#f5f5f3",borderTop:"0.5px solid #e0dfd8",display:"flex",gap:10,alignItems:"flex-start"}}>
+                <div style={{width:30,height:30,borderRadius:"50%",background:kleur,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,flexShrink:0}}>💬</div>
+                <p style={{fontSize:12,color:"#666",margin:0,lineHeight:1.5}}>Wil je weten wat er voor <strong style={{color:GD}}>jouw bedrijf</strong> mogelijk is? De mobiliteitsmakelaar gaat graag kosteloos en vrijblijvend met je in gesprek — fysiek of digitaal.</p>
+              </div>
+            </div>
+          )}
+          <button onClick={()=>setStap(2)} disabled={!gekozen} style={{marginTop:"1.25rem",width:"100%",padding:"12px 0",fontSize:14,fontWeight:500,background:gekozen?G:"#e0dfd8",color:gekozen?"#fff":"#aaa",border:"none",borderRadius:8,cursor:gekozen?"pointer":"not-allowed"}}>
+            Ga naar de volgende stap →
+          </button>
+        </div>
+      )}
+
+      {stap===2&&(
+        <div>
+          <button onClick={()=>setStap(1)} style={{fontSize:12,color:G,background:"none",border:"none",cursor:"pointer",padding:"0 0 12px"}}>← Terug</button>
+          <p style={{fontSize:11,fontWeight:500,color:G,textTransform:"uppercase",letterSpacing:"0.05em",margin:"0 0 4px"}}>Stap 2 van 4 — Korte vragenlijst</p>
+          <p style={{fontSize:18,fontWeight:500,color:GD,margin:"0 0 4px"}}>3 snelle vragen over jouw situatie</p>
+          <p style={{fontSize:13,color:"#666",margin:"0 0 1.1rem",lineHeight:1.5}}>Jouw antwoorden helpen ons om je zo gericht mogelijk te adviseren.</p>
+          {vragen.map((vr,i)=>(
+            <div key={vr.id} style={{marginBottom:"1rem"}}>
+              <label style={{display:"block",fontSize:13,color:GD,marginBottom:6,lineHeight:1.5}}>
+                <span style={{fontWeight:500,color:G,marginRight:6}}>{i+1}.</span>{vr.v}
+              </label>
+              <select value={ant[vr.id]||""} onChange={e=>setA(vr.id,e.target.value)}>
+                <option value="">— kies —</option>
+                {vr.o.map(o=><option key={o}>{o}</option>)}
+              </select>
+            </div>
+          ))}
+          <button onClick={()=>setStap(3)} disabled={!ok} style={{marginTop:"0.5rem",width:"100%",padding:"12px 0",fontSize:14,fontWeight:500,background:ok?G:"#e0dfd8",color:ok?"#fff":"#aaa",border:"none",borderRadius:8,cursor:ok?"pointer":"not-allowed"}}>
+            Volgende: bekijk jouw inzicht →
+          </button>
+        </div>
+      )}
+
+      {stap===3&&menu&&(
+        <div>
+          <button onClick={()=>setStap(2)} style={{fontSize:12,color:G,background:"none",border:"none",cursor:"pointer",padding:"0 0 12px"}}>← Terug</button>
+          <p style={{fontSize:11,fontWeight:500,color:G,textTransform:"uppercase",letterSpacing:"0.05em",margin:"0 0 4px"}}>Stap 3 van 4 — Regionaal inzicht</p>
+          <p style={{fontSize:18,fontWeight:500,color:GD,margin:"0 0 1rem"}}>Zo ziet de situatie er regionaal uit</p>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:"1rem"}}>
+            {[{label:"Huidige situatie",data:HU,muted:true},{label:"Potentieel",data:PO,muted:false}].map(({label,data,muted})=>(
+              <div key={label} style={{background:muted?"#f5f5f3":bg,borderRadius:8,padding:"12px 14px",border:muted?"1px solid #e0dfd8":`1.5px solid ${kleur}44`}}>
+                <p style={{fontSize:11,fontWeight:500,color:muted?"#666":kleur,margin:"0 0 10px",textTransform:"uppercase"}}>{label}</p>
+                <Bar label="Auto" pct={data.auto} color={muted?"#B4B2A9":kleur} dark={muted?"#666":GD}/>
+                <Bar label="OV" pct={data.ov} color={muted?"#B4B2A9":kleur} dark={muted?"#666":GD}/>
+                <Bar label="Fiets/actief" pct={data.fiets} color={muted?"#B4B2A9":kleur} dark={muted?"#666":GD}/>
+              </div>
+            ))}
+          </div>
+          <p style={{fontSize:12,color:"#666",margin:"0 0 1rem",lineHeight:1.5}}>Gebaseerd op <strong style={{color:GD}}>32 uitgevoerde mobiliteitsscans</strong> in de regio Noord-Veluwe.</p>
+          <p style={{fontSize:13,fontWeight:500,color:GD,margin:"0 0 8px"}}>Wat levert dit op? (indicatie op basis van 100 medewerkers)</p>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:"0.75rem"}}>
+            {inzichtKaarten.map(k=>(
+              <div key={k.label} style={{background:bg,border:`1px solid ${kleur}33`,borderRadius:8,padding:"12px 8px",textAlign:"center"}}>
+                <div style={{fontSize:22,marginBottom:4}}>{k.icon}</div>
+                <p style={{fontSize:17,fontWeight:500,color:kleur,margin:"0 0 2px"}}>{k.waarde}</p>
+                <p style={{fontSize:10,color:kleur,margin:"0 0 3px"}}>{k.sub}</p>
+                <p style={{fontSize:10,fontWeight:500,color:GD,margin:0,lineHeight:1.3}}>{k.label}</p>
+              </div>
+            ))}
+          </div>
+          <p style={{fontSize:11,color:"#888",margin:"0 0 1.25rem",lineHeight:1.4,fontStyle:"italic"}}>* Indicatief, op basis van 32 mobiliteitsscans regio Noord-Veluwe. Exacte cijfers volgen uit jouw eigen scan.</p>
+          <button onClick={()=>setStap(4)} style={{width:"100%",padding:"12px 0",fontSize:14,fontWeight:500,background:G,color:"#fff",border:"none",borderRadius:8,cursor:"pointer"}}>
+            Volgende: gesprek aanvragen →
+          </button>
+        </div>
+      )}
+
+      {stap===4&&(
+        <div>
+          <button onClick={()=>setStap(3)} style={{fontSize:12,color:G,background:"none",border:"none",cursor:"pointer",padding:"0 0 12px"}}>← Terug</button>
+          <p style={{fontSize:11,fontWeight:500,color:G,textTransform:"uppercase",letterSpacing:"0.05em",margin:"0 0 4px"}}>Stap 4 van 4 — Gesprek aanvragen</p>
+          <p style={{fontSize:18,fontWeight:500,color:GD,margin:"0 0 4px"}}>Plan een gesprek met de mobiliteitsmakelaar</p>
+          <p style={{fontSize:13,color:"#666",margin:"0 0 1.1rem",lineHeight:1.5}}>Een mobiliteitsmakelaar neemt binnen 2 werkdagen contact op.</p>
+          {[{label:"Jouw naam *",val:naam,set:setNaam,ph:"Voor- en achternaam"},{label:"Bedrijfsnaam *",val:bedrijf,set:setBedrijf,ph:"Naam van jouw organisatie"}].map(f=>(
+            <div key={f.label} style={{marginBottom:"0.9rem"}}>
+              <label style={{display:"block",fontSize:13,color:GD,marginBottom:5}}>{f.label}</label>
+              <input type="text" value={f.val} onChange={e=>f.set(e.target.value)} placeholder={f.ph}/>
+            </div>
+          ))}
+          <div style={{marginBottom:"1rem"}}>
+            <label style={{display:"block",fontSize:13,color:GD,marginBottom:5}}>Aantal medewerkers</label>
+            <select value={med} onChange={e=>setMed(e.target.value)}>
+              <option value="">— kies —</option>
+              {["< 10","10–50","50–100","100–250","> 250"].map(o=><option key={o}>{o}</option>)}
+            </select>
+          </div>
+          <button onClick={verstuur} disabled={!naam.trim()||!bedrijf.trim()} style={{width:"100%",padding:"12px 0",fontSize:14,fontWeight:500,background:naam.trim()&&bedrijf.trim()?G:"#e0dfd8",color:naam.trim()&&bedrijf.trim()?"#fff":"#aaa",border:"none",borderRadius:8,cursor:naam.trim()&&bedrijf.trim()?"pointer":"not-allowed"}}>
+            Aanvraag versturen →
+          </button>
+        </div>
+      )}
+
+      {stap===5&&(
+        <div style={{textAlign:"center",padding:"1rem 0"}}>
+          <div style={{width:64,height:64,borderRadius:"50%",background:GL,border:`2px solid ${G}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,margin:"0 auto 1rem"}}>✅</div>
+          <p style={{fontSize:18,fontWeight:500,color:GD,margin:"0 0 8px"}}>Aanvraag verstuurd!</p>
+          <p style={{fontSize:13,color:"#666",lineHeight:1.6,margin:"0 0 1.5rem"}}>Bedankt, <strong style={{color:GD}}>{naam}</strong>. Een mobiliteitsmakelaar neemt binnen 2 werkdagen contact op.</p>
+          <button onClick={()=>setUitdraai(true)} style={{width:"100%",padding:"12px 0",fontSize:14,fontWeight:500,background:G,color:"#fff",border:"none",borderRadius:8,cursor:"pointer",marginBottom:10}}>
+            Uitdraai bekijken en opslaan →
+          </button>
+          <div style={{background:GL,borderRadius:8,padding:"12px 16px",fontSize:13,color:GD,textAlign:"left",lineHeight:1.8,border:`1px solid ${G}33`}}>
+            <p style={{fontWeight:500,margin:"0 0 6px"}}>Alvast nuttig:</p>
+            <a href="https://www.noordveluwebereikbaar.nl" style={{color:G,display:"block"}}>🌐 noordveluwebereikbaar.nl</a>
+            <div>📞 Peter Rossewij — 06 1864 4820</div>
+            <div>📞 Tim Kooistra — 06 1422 7559</div>
+          </div>
+          <button onClick={()=>{setStap(1);setGekozen(null);setAnt({});setNaam("");setBedrijf("");setMed("");}} style={{marginTop:"1rem",padding:"9px 20px",fontSize:13,borderRadius:8,cursor:"pointer",background:"none",border:`1px solid ${G}`,color:G}}>
+            Opnieuw beginnen ↺
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
